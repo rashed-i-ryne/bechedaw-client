@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -25,30 +25,48 @@ const ListingsInner = () => {
   });
 
   useEffect(() => {
-    apiFetch("/api/categories").then((r) => setCategories(r.categories || [])).catch(() => {});
-  }, []);
-
-  const loadListings = useCallback(async (f) => {
-    setLoading(true);
-    try {
-      const qs = new URLSearchParams();
-      Object.entries(f).forEach(([k, v]) => {
-        if (v !== "" && v !== null) qs.set(k, String(v));
-      });
-      qs.set("limit", "8");
-      const res = await apiFetch(`/api/listings?${qs.toString()}`);
-      setListings(res.listings || []);
-      setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
-    } finally {
-      setLoading(false);
-    }
+    apiFetch("/api/categories")
+      .then((r) => setCategories(r.categories || []))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
-    loadListings(filters);
-  }, [filters, loadListings]);
+    let active = true;
+    const qs = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v !== "" && v !== null) qs.set(k, String(v));
+    });
+    qs.set("limit", "8");
 
-  const setField = (k) => (e) => setFilters((p) => ({ ...p, [k]: e.target.value, page: 1 }));
+    apiFetch(`/api/listings?${qs.toString()}`)
+      .then((res) => {
+        if (!active) return;
+        setListings(res.listings || []);
+        setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
+      })
+      .catch(() => {
+        if (!active) return;
+        setListings([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [filters]);
+
+  const setField = (k) => (e) => {
+    setLoading(true);
+    setFilters((p) => ({ ...p, [k]: e.target.value, page: 1 }));
+  };
+
+  const goToPage = (nextPage) => {
+    if (nextPage === filters.page || nextPage < 1 || nextPage > pagination.totalPages) return;
+    setLoading(true);
+    setFilters((p) => ({ ...p, page: nextPage }));
+  };
 
   return (
     <main className="mx-auto max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
@@ -56,21 +74,63 @@ const ListingsInner = () => {
       <p className="mt-1 text-sm text-text-muted">{pagination.total} verified listings found</p>
 
       <div className="mt-6 grid gap-3 rounded-xl border border-border-subtle bg-surface p-4 md:grid-cols-4 lg:grid-cols-7">
-        <input value={filters.search} onChange={setField("search")} placeholder="Search keyword..." className="rounded-lg border border-border-subtle px-3 py-2 text-sm outline-none focus:border-brand lg:col-span-2" />
-        <select value={filters.category} onChange={setField("category")} className="rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+        <input
+          value={filters.search}
+          onChange={setField("search")}
+          placeholder="Search keyword..."
+          className="rounded-lg border border-border-subtle px-3 py-2 text-sm outline-none focus:border-brand lg:col-span-2"
+        />
+        <select
+          value={filters.category}
+          onChange={setField("category")}
+          className="rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm"
+        >
           <option value="">All Categories</option>
-          {categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+          {categories.map((c) => (
+            <option key={c._id} value={c._id}>
+              {c.name}
+            </option>
+          ))}
         </select>
-        <select value={filters.condition} onChange={setField("condition")} className="rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+        <select
+          value={filters.condition}
+          onChange={setField("condition")}
+          className="rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm"
+        >
           <option value="">Any Condition</option>
-          {["new", "like-new", "used", "refurbished"].map((c) => <option key={c} value={c}>{c}</option>)}
+          {["new", "like-new", "used", "refurbished"].map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
         </select>
-        <input value={filters.location} onChange={setField("location")} placeholder="Location" className="rounded-lg border border-border-subtle px-3 py-2 text-sm" />
+        <input
+          value={filters.location}
+          onChange={setField("location")}
+          placeholder="Location"
+          className="rounded-lg border border-border-subtle px-3 py-2 text-sm"
+        />
         <div className="flex gap-1.5">
-          <input type="number" value={filters.minPrice} onChange={setField("minPrice")} placeholder="Min ৳" className="w-1/2 rounded-lg border border-border-subtle px-2 py-2 text-sm" />
-          <input type="number" value={filters.maxPrice} onChange={setField("maxPrice")} placeholder="Max ৳" className="w-1/2 rounded-lg border border-border-subtle px-2 py-2 text-sm" />
+          <input
+            type="number"
+            value={filters.minPrice}
+            onChange={setField("minPrice")}
+            placeholder="Min ৳"
+            className="w-1/2 rounded-lg border border-border-subtle px-2 py-2 text-sm"
+          />
+          <input
+            type="number"
+            value={filters.maxPrice}
+            onChange={setField("maxPrice")}
+            placeholder="Max ৳"
+            className="w-1/2 rounded-lg border border-border-subtle px-2 py-2 text-sm"
+          />
         </div>
-        <select value={filters.sort} onChange={setField("sort")} className="rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm">
+        <select
+          value={filters.sort}
+          onChange={setField("sort")}
+          className="rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm"
+        >
           <option value="newest">Newest</option>
           <option value="price_asc">Price: Low to High</option>
           <option value="price_desc">Price: High to Low</option>
@@ -87,7 +147,9 @@ const ListingsInner = () => {
           </div>
         ) : listings.length ? (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {listings.map((item) => <ListingCard key={item._id} listing={item} />)}
+            {listings.map((item) => (
+              <ListingCard key={item._id} listing={item} />
+            ))}
           </div>
         ) : (
           <div className="rounded-xl border border-dashed border-border-subtle bg-surface p-12 text-center text-sm text-text-muted">
@@ -101,7 +163,7 @@ const ListingsInner = () => {
           <button
             type="button"
             disabled={filters.page <= 1}
-            onClick={() => setFilters((p) => ({ ...p, page: p.page - 1 }))}
+            onClick={() => goToPage(filters.page - 1)}
             className="rounded-lg border border-border-subtle px-4 py-2 text-sm font-semibold disabled:opacity-40"
           >
             Prev
@@ -110,7 +172,7 @@ const ListingsInner = () => {
             <button
               key={i}
               type="button"
-              onClick={() => setFilters((p) => ({ ...p, page: i + 1 }))}
+              onClick={() => goToPage(i + 1)}
               className={`h-9 w-9 rounded-lg text-sm font-bold ${
                 pagination.page === i + 1 ? "bg-brand text-white" : "border border-border-subtle bg-surface"
               }`}
@@ -121,7 +183,7 @@ const ListingsInner = () => {
           <button
             type="button"
             disabled={filters.page >= pagination.totalPages}
-            onClick={() => setFilters((p) => ({ ...p, page: p.page + 1 }))}
+            onClick={() => goToPage(filters.page + 1)}
             className="rounded-lg border border-border-subtle px-4 py-2 text-sm font-semibold disabled:opacity-40"
           >
             Next
